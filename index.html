@@ -152,7 +152,7 @@ const L={dir:45,height:45,power:1.1,fill:.35,soft:2},lp=document.getElementById(
 function relight(){const a=L.dir*rad,e=L.height*rad,v=new T.Vector3(Math.sin(a)*Math.cos(e),Math.sin(e),Math.cos(a)*Math.cos(e));
  sun.position.copy(v).multiplyScalar(8).add(sun.target.position);bulb.position.copy(v).multiplyScalar(2).add(sun.target.position);
  sun.intensity=L.power;amb.intensity=L.fill;sun.shadow.radius=L.soft;extra();show()}
-for(const [k,t,min,max,step] of [['dir','Around',-180,180,1],['height','Height',8,88,1],['power','Brightness',0,2,.05],['fill','Room light',0,1,.05],['soft','Soft edge',1,10,.5]]){
+for(const [k,t,min,max,step] of [['dir','Around',-180,180,1],['height','Height',-88,88,1],['power','Brightness',0,2,.05],['fill','Room light',0,1,.05],['soft','Soft edge',1,10,.5]]){
  const r=slider(lp,t,min,max,L[k],v=>{L[k]=v;relight()});r.step=step;r.value=L[k]}
 
 let yaw=.4,pitch=.15,dist=4.2,close=false;const look=new T.Vector3(0,.9,0);
@@ -188,7 +188,7 @@ function extra(){const a=L2.dir*rad,e=L2.height*rad,v=new T.Vector3(Math.sin(a)*
  const c=sun.shadow.camera,c2=sun2.shadow.camera;Object.assign(c2,{left:c.left,right:c.right,top:c.top,bottom:c.bottom,near:c.near,far:c.far});c2.updateProjectionMatrix();
  for(const [o,s,b] of [[L,sun,bulb],[L2,sun2,bulb2]]){s.color.setHSL(o.hue/360,o.sat/100,1-o.sat/200);b.material.color.copy(s.color)}}
 const lp2=document.getElementById('light2');
-for(const [k,t,min,max,step] of [['dir','Around',-180,180,1],['height','Height',8,88,1],['power','Brightness',0,2,.05]]){
+for(const [k,t,min,max,step] of [['dir','Around',-180,180,1],['height','Height',-88,88,1],['power','Brightness',0,2,.05]]){
  const r=slider(lp2,t,min,max,L2[k],v=>{L2[k]=v;relight()});r.step=step;r.value=L2[k]}
 for(const [o,p] of [[L,lp],[L2,lp2]]){slider(p,'Colour',0,360,o.hue,v=>{o.hue=v;relight()}).className='hue';slider(p,'Colour strength',0,100,o.sat,v=>{o.sat=v;relight()})}
 // live coordinates in degrees: 0 = front, plus = toward the viewer's right
