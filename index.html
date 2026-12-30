@@ -23,17 +23,22 @@ select,button{font:inherit;padding:7px 10px;border:1px solid var(--line);border-
 select{width:100%;margin-bottom:4px}
 button{margin:6px 6px 0 0}
 button:focus-visible,select:focus-visible{outline:2px solid var(--accent)}
+.hue{-webkit-appearance:none;appearance:none;height:14px;border-radius:7px;background:linear-gradient(90deg,red,#ff0,#0f0,#0ff,#00f,#f0f,red)}
+.hue::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#fff;border:3px solid #1d2730}
 </style>
 </head>
 <body>
-<div id="view"><p id="hint">Drag a blue dot to bend it. Drag empty space to turn the view. Pinch or scroll to zoom.</p></div>
+<div id="view"><p id="hint">Drag a blue dot to bend it. Drag empty space to turn the view. Pinch or scroll to zoom.</p><p id="read" style="position:absolute;left:8px;bottom:6px;margin:0;padding:4px 8px;border-radius:6px;background:var(--panel);font-size:13px;white-space:pre;pointer-events:none"></p></div>
 <div id="panel">
-<section><h2>Body</h2><select id="gender" aria-label="Body type"><option value="male">Male</option><option value="female">Female</option></select><select id="build" aria-label="Shape"><option value="skinny">Skinny</option><option value="fit" selected>Fit</option><option value="fat">Fat</option></select><button id="face">Face close-up</button><button id="dot">Hide joint dots</button></section>
+<section><h2>Body</h2><select id="gender" aria-label="Body type"><option value="male">Male</option><option value="female">Female</option></select><select id="build" aria-label="Shape"><option value="skinny">Skinny</option><option value="fit" selected>Fit</option><option value="fat">Fat</option></select><button id="load">Load 3D model</button><button id="col">Show colours</button><button id="back">Back to dummy</button><input id="file" type="file" accept=".glb" hidden><button id="face">Face close-up</button><button id="dot">Hide joint dots</button></section>
 <section><h2>Joint</h2><select id="pick" aria-label="Joint"></select><div id="joint"></div>
 <button id="rj">Reset joint</button><button id="ra">Reset pose</button></section>
-<section id="light"><h2>Light</h2></section>
+<section id="camera"><h2>Camera</h2></section>
+<section id="light"><h2>Light 1</h2></section>
+<section id="light2"><h2>Light 2</h2></section>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script>
 const view=document.getElementById('view'),T=window.THREE;
 if(!T){document.getElementById('hint').textContent='The 3D library did not load. Check your internet and reload.'}else{
@@ -41,7 +46,7 @@ const scene=new T.Scene(),cam=new T.PerspectiveCamera(40,1,.1,100);
 const ren=new T.WebGLRenderer({antialias:true,alpha:true});
 ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFShadowMap;
 view.appendChild(ren.domElement);
-const floor=new T.Mesh(new T.PlaneGeometry(40,40),new T.MeshStandardMaterial({color:0xb4bcc2,roughness:1}));
+const floor=new T.Mesh(new T.PlaneGeometry(40,40),new T.ShadowMaterial({opacity:.45}));
 floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
 const amb=new T.AmbientLight(0xffffff,.3),sun=new T.DirectionalLight(0xfff2dd,1);
 sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
@@ -51,7 +56,7 @@ const bulb=new T.Mesh(new T.SphereGeometry(.09,16,12),new T.MeshBasicMaterial({c
 scene.add(amb,sun,sun.target,bulb);sun.target.position.set(0,.9,0);
 
 const figure=new T.Group();scene.add(figure);
-const joints=[],handles=[],skin=new T.MeshStandardMaterial({color:0xc9a38a,roughness:.62}),dark=new T.MeshStandardMaterial({color:0x3a2a22,roughness:.3}),white=new T.MeshStandardMaterial({color:0xe8e2dc,roughness:.35});
+const joints=[],handles=[],skin=new T.MeshStandardMaterial({color:0xc8c8c8,roughness:.62}),dark=new T.MeshStandardMaterial({color:0x3a2a22,roughness:.3}),white=new T.MeshStandardMaterial({color:0xe8e2dc,roughness:.35});
 let gender='male',build='fit',dots=true;
 function mesh(g,p,x,y,z,sx=1,sy=1,sz=1,m=skin){const o=new T.Mesh(g,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=o.receiveShadow=true;p.add(o);return o}
 const ball=(p,r,x,y,z,sx,sy,sz,m)=>mesh(new T.SphereGeometry(r,32,24),p,x,y,z,sx,sy,sz,m);
@@ -146,16 +151,16 @@ document.getElementById('ra').onclick=()=>{joints.forEach(j=>j.g.rotation.set(0,
 const L={dir:45,height:45,power:1.1,fill:.35,soft:2},lp=document.getElementById('light');
 function relight(){const a=L.dir*rad,e=L.height*rad,v=new T.Vector3(Math.sin(a)*Math.cos(e),Math.sin(e),Math.cos(a)*Math.cos(e));
  sun.position.copy(v).multiplyScalar(8).add(sun.target.position);bulb.position.copy(v).multiplyScalar(2).add(sun.target.position);
- sun.intensity=L.power;amb.intensity=L.fill;sun.shadow.radius=L.soft}
+ sun.intensity=L.power;amb.intensity=L.fill;sun.shadow.radius=L.soft;extra();show()}
 for(const [k,t,min,max,step] of [['dir','Around',-180,180,1],['height','Height',8,88,1],['power','Brightness',0,2,.05],['fill','Room light',0,1,.05],['soft','Soft edge',1,10,.5]]){
  const r=slider(lp,t,min,max,L[k],v=>{L[k]=v;relight()});r.step=step;r.value=L[k]}
 
 let yaw=.4,pitch=.15,dist=4.2,close=false;const look=new T.Vector3(0,.9,0);
-function place(){cam.position.set(Math.sin(yaw)*Math.cos(pitch)*dist,Math.sin(pitch)*dist,Math.cos(yaw)*Math.cos(pitch)*dist).add(look);cam.lookAt(look)}
+function place(){cam.position.set(Math.sin(yaw)*Math.cos(pitch)*dist,Math.sin(pitch)*dist,Math.cos(yaw)*Math.cos(pitch)*dist).add(look);cam.lookAt(look);show()}
 const el=ren.domElement,ptr=new Map(),ray=new T.Raycaster();let drag=null;
 el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);
  const r=el.getBoundingClientRect();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},cam);
- scene.updateMatrixWorld();const hit=ray.intersectObjects(handles)[0];
+ scene.updateMatrixWorld();const hit=figure.visible?ray.intersectObjects(handles)[0]:undefined;
  drag=hit?hit.object.userData.i:null;if(hit)choose(drag)};
 el.onpointermove=e=>{const p=ptr.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];
  if(ptr.size===2){const o=[...ptr].find(q=>q[0]!==e.pointerId)[1];dist*=Math.hypot(p[0]-o[0],p[1]-o[1])/Math.max(1,Math.hypot(e.clientX-o[0],e.clientY-o[1]));drag=null}
@@ -173,6 +178,39 @@ function focus(){scene.updateMatrixWorld(true);if(close)joints.find(j=>j.name===
  const k=close?.5:4;Object.assign(sun.shadow.camera,{left:-k,right:k,top:k,bottom:-k});sun.shadow.camera.updateProjectionMatrix();sun.target.position.copy(look);sun.shadow.normalBias=close?.004:.015;relight();place()}
 document.getElementById('face').onclick=e=>{close=!close;dist=close?.75:4.2;pitch=close?0:.15;e.target.textContent=close?'Full body':'Face close-up';if(close&&dots)document.getElementById('dot').click();focus()};
 document.getElementById('dot').onclick=e=>{dots=!dots;handles.forEach(h=>h.visible=dots);e.target.textContent=dots?'Hide joint dots':'Show joint dots'};
+// second light and colours for both
+const L2={dir:-90,height:30,power:.7,hue:220,sat:80},sun2=new T.DirectionalLight(0xffffff,.7),bulb2=new T.Mesh(bulb.geometry,new T.MeshBasicMaterial());
+sun2.castShadow=true;sun2.shadow.mapSize.set(2048,2048);sun2.shadow.bias=-.0005;sun2.target=sun.target;scene.add(sun2,bulb2);
+L.hue=37;L.sat=15;
+function extra(){const a=L2.dir*rad,e=L2.height*rad,v=new T.Vector3(Math.sin(a)*Math.cos(e),Math.sin(e),Math.cos(a)*Math.cos(e));
+ sun2.position.copy(v).multiplyScalar(8).add(sun.target.position);bulb2.position.copy(v).multiplyScalar(2).add(sun.target.position);
+ sun2.intensity=L2.power;bulb2.visible=L2.power>0;sun2.shadow.radius=L.soft;sun2.shadow.normalBias=sun.shadow.normalBias;
+ const c=sun.shadow.camera,c2=sun2.shadow.camera;Object.assign(c2,{left:c.left,right:c.right,top:c.top,bottom:c.bottom,near:c.near,far:c.far});c2.updateProjectionMatrix();
+ for(const [o,s,b] of [[L,sun,bulb],[L2,sun2,bulb2]]){s.color.setHSL(o.hue/360,o.sat/100,1-o.sat/200);b.material.color.copy(s.color)}}
+const lp2=document.getElementById('light2');
+for(const [k,t,min,max,step] of [['dir','Around',-180,180,1],['height','Height',8,88,1],['power','Brightness',0,2,.05]]){
+ const r=slider(lp2,t,min,max,L2[k],v=>{L2[k]=v;relight()});r.step=step;r.value=L2[k]}
+for(const [o,p] of [[L,lp],[L2,lp2]]){slider(p,'Colour',0,360,o.hue,v=>{o.hue=v;relight()}).className='hue';slider(p,'Colour strength',0,100,o.sat,v=>{o.sat=v;relight()})}
+// live coordinates in degrees: 0 = front, plus = toward the viewer's right
+const cs=[],cp=document.getElementById('camera'),wrap=d=>((Math.round(d)+180)%360+360)%360-180;
+cs.push(slider(cp,'Around',-180,180,0,v=>{yaw=v*rad;place()}),slider(cp,'Up / down',-74,74,0,v=>{pitch=v*rad;place()}),slider(cp,'Distance',.45,9,4,v=>{dist=v;place()}));cs[2].step=.05;
+function show(){if(!cs.length)return;const y=wrap(yaw/rad),p=Math.round(pitch/rad);cs[0].value=y;cs[1].value=p;cs[2].value=dist;
+ document.getElementById('read').textContent='Camera: around '+y+'°, up/down '+p+'°, distance '+dist.toFixed(1)+'\nLight: around '+L.dir+'°, height '+L.height+'°, colour #'+sun.color.getHexString().toUpperCase()+'\nLight 2: around '+L2.dir+'°, height '+L2.height+'°, colour #'+sun2.color.getHexString().toUpperCase()}
+// open a .glb from this device; nothing is uploaded
+const file=document.getElementById('file'),hint=document.getElementById('hint'),clay=new T.MeshStandardMaterial({color:0xc8c8c8,roughness:.65,side:T.DoubleSide});
+let model=null,colour=false;
+function paint(){if(model)model.traverse(o=>{if(o.isMesh)o.material=colour?o.userData.own:clay})}
+document.getElementById('load').onclick=()=>file.click();
+document.getElementById('col').onclick=e=>{colour=!colour;e.target.textContent=colour?'Show clay':'Show colours';paint()};
+document.getElementById('back').onclick=()=>{if(model)scene.remove(model);model=null;figure.visible=true};
+file.onchange=async()=>{const f=file.files[0];file.value='';if(!f)return;hint.textContent='Opening model…';
+ const fail=()=>hint.textContent='Could not open this file. Export it as GLB without compression.';
+ try{new T.GLTFLoader().parse(await f.arrayBuffer(),'',g=>{if(model)scene.remove(model);const m=g.scene;
+  m.traverse(o=>{if(!o.isMesh)return;if(!o.geometry.attributes.normal)o.geometry.computeVertexNormals();o.castShadow=o.receiveShadow=true;
+   const k=o.material;if(k.map)k.map.encoding=T.LinearEncoding;k.metalness=0;o.userData.own=k});
+  let box=new T.Box3().setFromObject(m);const size=box.getSize(new T.Vector3());m.scale.multiplyScalar(1.7/Math.max(size.x,size.y,size.z));
+  box=new T.Box3().setFromObject(m);const c=box.getCenter(new T.Vector3());
+  model=new T.Group();m.position.x-=c.x;m.position.z-=c.z;m.position.y-=box.min.y;model.add(m);scene.add(model);figure.visible=false;paint();hint.textContent='Model loaded. Drag to turn the view.'},fail)}catch(e){fail()}};
 choose(0);ground();relight();place();
 ren.setAnimationLoop(()=>ren.render(scene,cam));
 }
